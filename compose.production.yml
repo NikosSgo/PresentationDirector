@@ -1,0 +1,282 @@
+services:
+
+  frontend:
+    image: ghcr.io/nikossgo/director-frontend:latest
+    pull_policy: always
+    depends_on:
+      monolith:
+        condition: service_started
+    ports:
+      - "172.17.0.1:8081:80"
+    restart: unless-stopped
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.60
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "${ADMIN_BIND_IP:-127.0.0.1}:16686:16686"
+    restart: unless-stopped
+
+  monolith:
+    image: ghcr.io/nikossgo/director-monolith:latest
+    pull_policy: always
+    restart: unless-stopped
+    depends_on:
+      app-postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      DataProtection__KeysPath: /var/aspnet-data-protection
+      LlmBridge__Enabled: false
+      DirectorAI__ExternalLlm__Enabled: false
+      ConnectionStrings__Chat: Host=app-postgres;Port=5432;Database=loosely_coupled_monolith;Username=monolith;Password=monolith_password
+      ConnectionStrings__Director: Host=app-postgres;Port=5432;Database=loosely_coupled_monolith;Username=monolith;Password=monolith_password
+      ConnectionStrings__RabbitMq: amqp://guest:guest@rabbitmq:5672
+      ConnectionStrings__Redis: redis:6379
+      DirectorProjects__StorageProvider: S3
+      DirectorProjects__StoragePath: /var/loosely-coupled-monolith/director-projects
+      DirectorProjects__S3__BucketName: director-assets
+      DirectorProjects__S3__AccessKey: minioadmin
+      DirectorProjects__S3__SecretKey: minioadmin
+      DirectorProjects__S3__Region: us-east-1
+      DirectorProjects__S3__EndpointUrl: http://minio:9000
+      DirectorProjects__S3__ForcePathStyle: true
+      Authentication__Authority: http://keycloak:8080/realms/loosely-coupled-monolith
+      Authentication__RequireHttpsMetadata: false
+      Authentication__ValidIssuers__0: http://localhost:8080/realms/loosely-coupled-monolith
+      Authentication__ValidIssuers__1: http://keycloak:8080/realms/loosely-coupled-monolith
+      Authentication__ValidIssuers__2: https://director-cut.ru/realms/loosely-coupled-monolith
+      Authentication__ValidAudiences__0: account
+      Authentication__ValidAudiences__1: loosely-coupled-monolith-web
+      Authentication__ValidAudiences__2: director-spa
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+    volumes:
+      - app_data_protection_keys:/var/aspnet-data-protection
+      - director_project_assets:/var/loosely-coupled-monolith/director-projects
+
+  director-worker:
+    image: ghcr.io/nikossgo/director-worker:latest
+    pull_policy: always
+    restart: unless-stopped
+    depends_on:
+      app-postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      DOTNET_ENVIRONMENT: Production
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+      ConnectionStrings__Director: Host=app-postgres;Port=5432;Database=loosely_coupled_monolith;Username=monolith;Password=monolith_password
+      ConnectionStrings__RabbitMq: amqp://guest:guest@rabbitmq:5672
+      ConnectionStrings__Redis: redis:6379
+      DirectorProjects__StorageProvider: S3
+      DirectorProjects__StoragePath: /var/loosely-coupled-monolith/director-projects
+      DirectorProjects__S3__BucketName: director-assets
+      DirectorProjects__S3__AccessKey: minioadmin
+      DirectorProjects__S3__SecretKey: minioadmin
+      DirectorProjects__S3__Region: us-east-1
+      DirectorProjects__S3__EndpointUrl: http://minio:9000
+      DirectorProjects__S3__ForcePathStyle: true
+    volumes:
+      - director_project_assets:/var/loosely-coupled-monolith/director-projects
+
+  ai-orchestrator:
+    image: ghcr.io/nikossgo/director-ai-orchestrator:latest
+    pull_policy: always
+    restart: unless-stopped
+    environment:
+      MONOLITH_BASE_URL: http://monolith:8080
+      REDIS_URL: redis://redis:6379/0
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+      VISION_API_KEY: ${VISION_API_KEY:-}
+      VISION_BASE_URL: ${VISION_BASE_URL:-}
+      VISION_MODEL: ${VISION_MODEL:-}
+      VISION_PROVIDER: ${VISION_PROVIDER:-openai}
+
+  app-postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: loosely_coupled_monolith
+      POSTGRES_USER: monolith
+      POSTGRES_PASSWORD: monolith_password
+    volumes:
+      - app_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U monolith -d loosely_coupled_monolith"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  keycloak-postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: keycloak_password
+    volumes:
+      - keycloak_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  keycloak:
+    image: ghcr.io/nikossgo/director-keycloak:latest
+    pull_policy: always
+    container_name: keycloak
+    restart: unless-stopped
+    depends_on:
+      keycloak-postgres:
+        condition: service_healthy
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_DB: postgres
+      KC_DB_URL_HOST: keycloak-postgres
+      KC_DB_URL_PORT: 5432
+      KC_DB_URL_DATABASE: keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: keycloak_password
+      KC_SPI_THEME_DIRS: /opt/keycloak/themes
+      KC_HOSTNAME_STRICT: "false"
+      KC_PROXY_HEADERS: xforwarded
+      YANDEX_CLIENT_ID: ${YANDEX_CLIENT_ID:-}
+      YANDEX_CLIENT_SECRET: ${YANDEX_CLIENT_SECRET:-}
+    healthcheck:
+      test: ["CMD-SHELL", "bash -ec 'exec 3<>/dev/tcp/localhost/8080'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  minio:
+    image: minio/minio:latest
+    restart: always
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "${ADMIN_BIND_IP:-127.0.0.1}:9001:9001"
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    restart: always
+    ports:
+      - "${ADMIN_BIND_IP:-127.0.0.1}:15672:15672"
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  media-analyzer:
+    image: ghcr.io/nikossgo/director-media-analyzer:latest
+    pull_policy: always
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      MONOLITH_URL: http://monolith:8080
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      REDIS_URL: redis://redis:6379/0
+      WORKER_NAME: media-analyzer
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+    restart: unless-stopped
+
+  media-transform:
+    image: ghcr.io/nikossgo/director-media-transform:latest
+    pull_policy: always
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      MONOLITH_URL: http://monolith:8080
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      REDIS_URL: redis://redis:6379/0
+      WORKER_NAME: media-transform
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+    restart: unless-stopped
+
+  director-ai:
+    image: ghcr.io/nikossgo/director-ai-plugin:latest
+    pull_policy: always
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      MONOLITH_URL: http://monolith:8080
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      REDIS_URL: redis://redis:6379/0
+      WORKER_NAME: director-ai
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+    restart: unless-stopped
+
+  remotion-renderer:
+    image: ghcr.io/nikossgo/director-remotion-renderer:latest
+    pull_policy: always
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      MONOLITH_URL: http://monolith:8080
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      REDIS_URL: redis://redis:6379/0
+      WORKER_NAME: remotion-renderer
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+    restart: unless-stopped
+
+volumes:
+  app_data_protection_keys:
+  director_project_assets:
+  app_postgres_data:
+  keycloak_postgres_data:
+  minio_data:

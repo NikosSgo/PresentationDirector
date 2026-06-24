@@ -1,0 +1,114 @@
+{
+  "$schema": "https://raw.githubusercontent.com/looselycoupledmonolith/director/main/plugin-schema.json",
+  "pluginKey": "media-transform",
+  "name": "Media Transform",
+  "version": "1.0.0",
+  "description": "Video and audio transformation tools: compression, audio extraction, and speech transcription.",
+  "endpointUrl": "http://media-transform:5051",
+  "operations": [
+    {
+      "type": "transcribe-media",
+      "version": 1,
+      "intent": "read-only-analysis",
+      "description": "Transcribe speech in a video or audio file into text with word- and segment-level timestamps using a Whisper API.",
+      "workerCapability": "plugin.media-transform.transcribe-media",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "assetId":     { "type": "string", "format": "uuid" },
+          "storageKey":  { "type": "string" },
+          "language":    { "type": "string", "description": "Optional ISO-639-1 code; omitted = autodetect." },
+          "projectId":   { "type": "string", "format": "uuid", "description": "Optional: project ID used to register the transcript as a project asset." },
+          "accessToken": { "type": "string", "description": "Optional: bearer token used to register the transcript as a project asset." }
+        },
+        "required": ["assetId", "storageKey"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "language": { "type": "string" },
+          "durationSeconds": { "type": "number" },
+          "words": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": { "type": "string" },
+                "start": { "type": "number" },
+                "end": { "type": "number" }
+              }
+            }
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": { "type": "number" },
+                "end": { "type": "number" },
+                "text": { "type": "string" }
+              }
+            }
+          },
+          "packedText":         { "type": "string" },
+          "transcriptAssetId":  { "type": "string", "format": "uuid", "description": "Project asset ID of the saved transcript JSON. Null if projectId/accessToken not provided." }
+        }
+      }
+    },
+    {
+      "type": "compress-video",
+      "version": 1,
+      "intent": "output-operation",
+      "description": "Re-encode a video with H.264 or H.265 codec, optional max width and CRF quality control.",
+      "workerCapability": "plugin.media-transform.compress-video",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "assetId": { "type": "string", "format": "uuid" },
+          "storageKey": { "type": "string" },
+          "codec": { "type": "string", "enum": ["h264", "h265"], "default": "h264" },
+          "crf": { "type": "number", "default": 23, "minimum": 0, "maximum": 51 },
+          "maxWidth": { "type": "integer", "default": 1920, "minimum": 320 }
+        },
+        "required": ["assetId", "storageKey"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "compressedPath": { "type": "string" },
+          "fileSize": { "type": "integer" },
+          "originalSize": { "type": "integer" },
+          "codec": { "type": "string" },
+          "width": { "type": "integer" },
+          "height": { "type": "integer" }
+        }
+      }
+    },
+    {
+      "type": "extract-audio",
+      "version": 1,
+      "intent": "output-operation",
+      "description": "Extract audio track from a video file into MP3, WAV, or AAC format.",
+      "workerCapability": "plugin.media-transform.extract-audio",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "assetId": { "type": "string", "format": "uuid" },
+          "storageKey": { "type": "string" },
+          "format": { "type": "string", "enum": ["mp3", "wav", "aac"], "default": "mp3" }
+        },
+        "required": ["assetId", "storageKey"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "audioPath": { "type": "string" },
+          "duration": { "type": "number" },
+          "format": { "type": "string" },
+          "sampleRate": { "type": "integer" },
+          "fileSize": { "type": "integer" }
+        }
+      }
+    }
+  ]
+}

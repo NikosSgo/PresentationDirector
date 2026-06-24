@@ -1,0 +1,68 @@
+{
+  "$schema": "https://raw.githubusercontent.com/looselycoupledmonolith/director/main/plugin-schema.json",
+  "pluginKey": "media-analyzer",
+  "name": "Media Analyzer",
+  "version": "1.0.0",
+  "description": "AI-powered media analysis: scene detection, thumbnail generation, black frame and silence detection.",
+  "endpointUrl": "http://media-analyzer:5050",
+  "operations": [
+    {
+      "type": "detect-scenes",
+      "version": 1,
+      "intent": "read-only-analysis",
+      "description": "Detect scene changes in a video file using PySceneDetect (content-aware detection).",
+      "workerCapability": "plugin.media-analyzer.detect-scenes",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "assetId": { "type": "string", "format": "uuid" },
+          "storageKey": { "type": "string" },
+          "threshold": { "type": "number", "default": 27.0 }
+        },
+        "required": ["assetId", "storageKey"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "scenes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "startTime": { "type": "number" },
+                "endTime": { "type": "number" },
+                "startFrame": { "type": "integer" },
+                "endFrame": { "type": "integer" }
+              }
+            }
+          },
+          "sceneCount": { "type": "integer" }
+        }
+      }
+    },
+    {
+      "type": "generate-thumbnail",
+      "version": 1,
+      "intent": "read-only-analysis",
+      "description": "Generate a thumbnail image from a video at a specified time offset.",
+      "workerCapability": "plugin.media-analyzer.generate-thumbnail",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "assetId": { "type": "string", "format": "uuid" },
+          "storageKey": { "type": "string" },
+          "timeSeconds": { "type": "number", "default": 0.0 },
+          "width": { "type": "integer", "default": 320 }
+        },
+        "required": ["assetId", "storageKey"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "thumbnailPath": { "type": "string" },
+          "contentType": { "type": "string" }
+        }
+      }
+    }
+  ]
+}

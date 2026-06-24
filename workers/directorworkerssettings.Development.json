@@ -1,0 +1,28 @@
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.Hosting.Lifetime": "Information"
+    }
+  },
+  "ConnectionStrings": {
+    "RabbitMq": "amqp://guest:guest@localhost:5672",
+    "Redis": "localhost:6379"
+  },
+  "DirectorProjects": {
+    "StorageProvider": "Local",
+    "StoragePath": "",
+    "S3": {
+      "BucketName": "director-assets",
+      "AccessKey": "minioadmin",
+      "SecretKey": "minioadmin",
+      "Region": "us-east-1",
+      "EndpointUrl": "http://localhost:9000",
+      "ForcePathStyle": true
+    }
+  },
+  "DirectorWorkers": {
+    "WorkerName": "director-standard-worker-dev",
+    "WorkerKind": "standard"
+  }
+}

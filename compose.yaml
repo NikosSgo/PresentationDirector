@@ -1,0 +1,340 @@
+﻿services:
+
+  # Frontend (nginx) — serves SPA static files, proxies API/auth/WS to monolith.
+  # External entry point on port 80. Depends on monolith being ready.
+  frontend:
+    build:
+      context: ./frontend-vue
+      dockerfile: Dockerfile
+    depends_on:
+      monolith:
+        condition: service_started
+    ports:
+      - "80:80"
+    restart: unless-stopped
+
+  # Distributed-tracing backend. UI on http://localhost:16686 ; receives OTLP from all
+  # services (OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4317) → one trace per execution.
+  jaeger:
+    image: jaegertracing/all-in-one:1.60
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"   # Jaeger UI
+      - "4317:4317"     # OTLP gRPC
+      - "4318:4318"     # OTLP HTTP
+    restart: unless-stopped
+
+  monolith:
+    build:
+      context: .
+      dockerfile: LooselyCoupledMonolith/Dockerfile
+      network: host
+    depends_on:
+      app-postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      DataProtection__KeysPath: /var/aspnet-data-protection
+      LlmBridge__Enabled: ${LLM_BRIDGE_ENABLED:-false}
+      LlmBridge__GenerateResponseUrl: http://ai-orchestrator:8010/chat/generate-response
+      LlmBridge__BotId: default-assistant
+      DirectorAI__ExternalLlm__Enabled: ${DIRECTOR_EXTERNAL_LLM_ENABLED:-false}
+      DirectorAI__ExternalLlm__RespondUrl: http://ai-orchestrator:8010/director/respond
+      DirectorAI__ExternalLlm__UseUserAccessToken: true
+      ConnectionStrings__Chat: Host=app-postgres;Port=5432;Database=loosely_coupled_monolith;Username=monolith;Password=monolith_password
+      ConnectionStrings__Director: Host=app-postgres;Port=5432;Database=loosely_coupled_monolith;Username=monolith;Password=monolith_password
+      ConnectionStrings__RabbitMq: amqp://guest:guest@rabbitmq:5672
+      ConnectionStrings__Redis: redis:6379
+      DirectorProjects__StorageProvider: S3
+      DirectorProjects__StoragePath: /var/loosely-coupled-monolith/director-projects
+      DirectorProjects__S3__BucketName: director-assets
+      DirectorProjects__S3__AccessKey: minioadmin
+      DirectorProjects__S3__SecretKey: minioadmin
+      DirectorProjects__S3__Region: us-east-1
+      DirectorProjects__S3__EndpointUrl: http://minio:9000
+      DirectorProjects__S3__ForcePathStyle: true
+      Authentication__Authority: http://keycloak:8080/realms/loosely-coupled-monolith
+      Authentication__RequireHttpsMetadata: false
+      Authentication__ValidIssuers__0: http://localhost:8080/realms/loosely-coupled-monolith
+      Authentication__ValidIssuers__1: http://127.0.0.1:8080/realms/loosely-coupled-monolith
+      Authentication__ValidIssuers__2: http://keycloak:8080/realms/loosely-coupled-monolith
+      Authentication__ValidAudiences__0: account
+      Authentication__ValidAudiences__1: loosely-coupled-monolith-web
+      Authentication__ValidAudiences__2: director-spa
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+    ports:
+      - "5118:8080"
+    volumes:
+      - app_data_protection_keys:/var/aspnet-data-protection
+      - director_project_assets:/var/loosely-coupled-monolith/director-projects
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  director-worker:
+    build:
+      context: .
+      dockerfile: DirectorWorkers/Dockerfile
+      network: host
+    depends_on:
+      app-postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      DOTNET_ENVIRONMENT: Development
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+      ConnectionStrings__Director: Host=app-postgres;Port=5432;Database=loosely_coupled_monolith;Username=monolith;Password=monolith_password
+      ConnectionStrings__RabbitMq: amqp://guest:guest@rabbitmq:5672
+      ConnectionStrings__Redis: redis:6379
+      DirectorProjects__StorageProvider: S3
+      DirectorProjects__StoragePath: /var/loosely-coupled-monolith/director-projects
+      DirectorProjects__S3__BucketName: director-assets
+      DirectorProjects__S3__AccessKey: minioadmin
+      DirectorProjects__S3__SecretKey: minioadmin
+      DirectorProjects__S3__Region: us-east-1
+      DirectorProjects__S3__EndpointUrl: http://minio:9000
+      DirectorProjects__S3__ForcePathStyle: true
+    volumes:
+      - director_project_assets:/var/loosely-coupled-monolith/director-projects
+
+  ai-orchestrator:
+    build:
+      context: ./lcm-ai-orchestrator
+      dockerfile: Dockerfile
+    environment:
+      # Orchestrator LLM → polza (balance available) + deepseek-v4-flash. polza supports the
+      # OpenAI Responses API and this model (verified). Both fast+smart point here so the
+      # model-router never falls back to the out-of-balance proxyapi. Override via ORCH_OPENAI_*.
+      OPENAI_API_KEY: ${ORCH_OPENAI_API_KEY:-${VISION_API_KEY:-}}
+      OPENAI_MODEL: ${ORCH_OPENAI_MODEL:-deepseek/deepseek-v4-flash}
+      OPENAI_SMART_MODEL: ${ORCH_OPENAI_SMART_MODEL:-deepseek/deepseek-v4-flash}
+      OPENAI_BASE_URL: ${ORCH_OPENAI_BASE_URL:-https://polza.ai/api/v1}
+      MONOLITH_BASE_URL: http://monolith:8080
+      SERVICE_BEARER_TOKEN: ${AI_MONOLITH_BEARER_TOKEN:-}
+      # Service identity (Keycloak client_credentials) — self-refreshing token for monolith calls so
+      # long multi-step builds never 401 on an expired user token. Secret lives in .env (not committed).
+      OIDC_CLIENT_ID: ${ORCH_OIDC_CLIENT_ID:-director-orchestrator}
+      OIDC_CLIENT_SECRET: ${ORCH_OIDC_CLIENT_SECRET:-director-orchestrator-secret}
+      OIDC_TOKEN_URL: ${ORCH_OIDC_TOKEN_URL:-http://keycloak:8080/realms/loosely-coupled-monolith/protocol/openid-connect/token}
+      REDIS_URL: redis://redis:6379/0
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+    ports:
+      - "8010:8010"
+
+  app-postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: loosely_coupled_monolith
+      POSTGRES_USER: monolith
+      POSTGRES_PASSWORD: monolith_password
+    volumes:
+      - app_postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U monolith -d loosely_coupled_monolith"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  keycloak-postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: keycloak_password
+    volumes:
+      - keycloak_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.5.7
+    container_name: keycloak
+    command: start-dev --import-realm
+    depends_on:
+      keycloak-postgres:
+        condition: service_healthy
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_DB: postgres
+      KC_DB_URL_HOST: keycloak-postgres
+      KC_DB_URL_PORT: 5432
+      KC_DB_URL_DATABASE: keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: keycloak_password
+      KC_SPI_THEME_DIRS: /opt/keycloak/themes
+      KC_HOSTNAME_STRICT: "false"
+      KC_IMPORT_STRATEGY: OVERWRITE_EXISTING
+    volumes:
+      - ./docker/keycloak/import:/opt/keycloak/data/import
+      - ./docker/keycloak/themes/director:/opt/keycloak/themes/director
+      - ./docker/keycloak/providers:/opt/keycloak/providers
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -ec 'exec 3<>/dev/tcp/localhost/8080'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  minio:
+    image: minio/minio:latest
+    restart: always
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    restart: always
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: always
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  media-analyzer:
+    build:
+      context: ./plugins/media-analyzer
+      dockerfile: Dockerfile
+      network: host
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      MONOLITH_URL: http://monolith:8080
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      REDIS_URL: redis://redis:6379/0
+      WORKER_NAME: media-analyzer
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+    restart: unless-stopped
+
+  media-transform:
+    build:
+      context: ./plugins/media-transform
+      dockerfile: Dockerfile
+      network: host
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      MONOLITH_URL: http://monolith:8080
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      REDIS_URL: redis://redis:6379/0
+      WORKER_NAME: media-transform
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      TRANSCRIBE_MODEL: ${TRANSCRIBE_MODEL:-whisper-1}
+      # TRANSCRIBE_BASE_URL: ${TRANSCRIBE_BASE_URL:-}  # uncomment to override transcription endpoint (e.g. Groq)
+    restart: unless-stopped
+
+  director-ai:
+    build:
+      context: ./plugins/director-ai
+      dockerfile: Dockerfile
+      network: host
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      MONOLITH_URL: http://monolith:8080
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      REDIS_URL: redis://redis:6379/0
+      WORKER_NAME: director-ai
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+      TRANSCRIBE_MODEL: ${TRANSCRIBE_MODEL:-whisper-1}
+      VISION_PROVIDER: ${VISION_PROVIDER:-mock}
+      VISION_MODEL: ${VISION_MODEL:-}
+      VISION_API_KEY: ${VISION_API_KEY:-}
+      VISION_BASE_URL: ${VISION_BASE_URL:-}
+      # TTS (закадровый голос). Ключ/база по умолчанию берутся из VISION_* (polza).
+      TTS_PROVIDER: ${TTS_PROVIDER:-polza}
+      TTS_MODEL: ${TTS_MODEL:-elevenlabs/text-to-speech-turbo-2-5}
+      TTS_VOICE: ${TTS_VOICE:-Rachel}
+      TTS_API_KEY: ${TTS_API_KEY:-${VISION_API_KEY:-}}
+      TTS_BASE_URL: ${TTS_BASE_URL:-${VISION_BASE_URL:-}}
+      # Silero — бесплатный офлайн нейро-TTS (provider "silero"). Голоса v4_ru:
+      # aidar/baya/kseniya/xenia/eugene. Модель запечена в образ (/app/models/v4_ru.pt).
+      SILERO_VOICE: ${SILERO_VOICE:-baya}
+      SILERO_SAMPLE_RATE: ${SILERO_SAMPLE_RATE:-48000}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+    restart: unless-stopped
+
+  remotion-renderer:
+    build:
+      context: ./plugins/remotion-renderer
+      dockerfile: Dockerfile
+      network: host
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      MONOLITH_URL: http://monolith:8080
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      REDIS_URL: redis://redis:6379/0
+      WORKER_NAME: remotion-renderer
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+      # Remotion codegen → сильная модель на polza (glm) для качественных React/Remotion-компонентов
+      # (диаграммы и т.п., без лимита строк). Переопределяемо через REMOTION_OPENAI_*.
+      OPENAI_API_KEY: ${REMOTION_OPENAI_API_KEY:-${VISION_API_KEY:-${OPENAI_API_KEY:-}}}
+      OPENAI_BASE_URL: ${REMOTION_OPENAI_BASE_URL:-https://polza.ai/api/v1}
+      OPENAI_MODEL: ${REMOTION_OPENAI_MODEL:-z-ai/glm-5.2}
+    restart: unless-stopped
+
+volumes:
+  app_data_protection_keys:
+  director_project_assets:
+  app_postgres_data:
+  keycloak_postgres_data:
+  minio_data:

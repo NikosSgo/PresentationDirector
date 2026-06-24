@@ -1,0 +1,173 @@
+{
+  "pluginKey": "director-ai",
+  "name": "Director AI",
+  "version": "1.0.0",
+  "description": "AI-powered video editing operations: subtitles, pause removal, chapter detection, montage planning.",
+  "endpointUrl": "http://director-ai:3001",
+  "operations": [
+    {
+      "type": "generate-subtitles",
+      "version": 1,
+      "intent": "ai-generation",
+      "description": "Transcribe video and generate an SRT subtitle track. Creates a ready-to-apply patch.",
+      "workerCapability": "plugin.director-ai.generate-subtitles",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId":    {"type": "string", "format": "uuid"},
+          "assetId":      {"type": "string", "format": "uuid"},
+          "storageKey":   {"type": "string"},
+          "assetName":    {"type": "string"},
+          "accessToken":  {"type": "string"},
+          "transcriptAssetId": {"type": "string", "format": "uuid", "description": "Optional: pre-computed transcript asset ID. If provided, skips Whisper transcription."},
+          "style": {
+            "type": "object",
+            "description": "Subtitle visual style",
+            "properties": {
+              "fontSize":     {"type": "integer", "default": 22},
+              "fontName":     {"type": "string", "default": "Arial"},
+              "primaryColor": {"type": "string", "description": "CSS hex color e.g. #FFFFFF", "default": "#FFFFFF"},
+              "outlineColor": {"type": "string", "default": "#000000"},
+              "outlineWidth": {"type": "number", "default": 2},
+              "position":     {"type": "string", "enum": ["bottom-center", "bottom-left", "bottom-right", "top-center", "top-left", "top-right", "middle-center"], "default": "bottom-center"},
+              "marginBottom": {"type": "integer", "default": 30},
+              "bold":         {"type": "boolean", "default": false}
+            }
+          }
+        },
+        "required": ["projectId", "assetId", "storageKey", "accessToken"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "patchId":            {"type": "string", "format": "uuid"},
+          "srtContent":         {"type": "string"},
+          "segmentCount":       {"type": "integer"},
+          "durationSeconds":    {"type": "number"},
+          "assetName":          {"type": "string"},
+          "transcriptAssetId":  {"type": "string", "format": "uuid"},
+          "style":              {"type": "object"}
+        }
+      }
+    },
+    {
+      "type": "detect-pauses",
+      "version": 1,
+      "intent": "ai-generation",
+      "description": "Detect silence gaps using Whisper word timestamps and create a pause-removed timeline patch.",
+      "workerCapability": "plugin.director-ai.detect-pauses",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId":         {"type": "string", "format": "uuid"},
+          "assetId":           {"type": "string", "format": "uuid"},
+          "storageKey":        {"type": "string"},
+          "assetName":         {"type": "string"},
+          "accessToken":       {"type": "string"},
+          "threshold":         {"type": "number", "default": 0.5},
+          "transcriptAssetId": {"type": "string", "format": "uuid", "description": "Optional: pre-computed transcript asset ID. If provided, skips Whisper transcription."}
+        },
+        "required": ["projectId", "assetId", "storageKey", "accessToken"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "patchId":        {"type": "string", "format": "uuid"},
+          "pauseCount":     {"type": "integer"},
+          "removedSeconds": {"type": "number"},
+          "totalDuration":  {"type": "number"},
+          "assetName":      {"type": "string"},
+          "pauses":         {"type": "array"}
+        }
+      }
+    },
+    {
+      "type": "analyze-scene",
+      "version": 1,
+      "intent": "ai-generation",
+      "description": "Visual understanding: sample frames and run a VLM to detect salient regions, UI elements, cursor and tags per frame. Returns a vision-analysis artifact the agent uses to choreograph focus journeys, chapters, reframe and curation.",
+      "workerCapability": "plugin.director-ai.analyze-scene",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId":   {"type": "string", "format": "uuid"},
+          "assetId":     {"type": "string", "format": "uuid"},
+          "storageKey":  {"type": "string", "description": "Optional: source storage key for a presigned download URL."},
+          "assetName":   {"type": "string"},
+          "accessToken": {"type": "string"},
+          "sampleFps":   {"type": "number", "default": 0.5, "description": "Frames sampled per second."},
+          "maxFrames":   {"type": "integer", "default": 24}
+        },
+        "required": ["projectId", "assetId", "accessToken"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "frameCount":      {"type": "integer"},
+          "provider":        {"type": "string"},
+          "assetName":       {"type": "string"},
+          "analysisAssetId": {"type": "string", "format": "uuid", "description": "Registered vision-analysis asset, reusable by the orchestrator and other consumers."}
+        }
+      }
+    },
+    {
+      "type": "detect-chapters",
+      "version": 1,
+      "intent": "ai-generation",
+      "description": "Detect chapters from transcript using GPT and create a marker patch.",
+      "workerCapability": "plugin.director-ai.detect-chapters",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId":         {"type": "string", "format": "uuid"},
+          "assetId":           {"type": "string", "format": "uuid"},
+          "storageKey":        {"type": "string"},
+          "assetName":         {"type": "string"},
+          "accessToken":       {"type": "string"},
+          "transcriptAssetId": {"type": "string", "format": "uuid", "description": "Optional: pre-computed transcript asset ID. If provided, skips Whisper transcription."}
+        },
+        "required": ["projectId", "assetId", "storageKey", "accessToken"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "patchId":       {"type": "string", "format": "uuid"},
+          "chapterCount":  {"type": "integer"},
+          "totalDuration": {"type": "number"},
+          "assetName":     {"type": "string"},
+          "chapters":      {"type": "array"}
+        }
+      }
+    },
+    {
+      "type": "synthesize-speech",
+      "version": 1,
+      "intent": "ai-generation",
+      "description": "Synthesize a voiceover from text (TTS) and register it as an audio asset. Provider 'polza' (ElevenLabs, neural API), 'silero' (free offline neural, best Russian) or 'espeak' (free offline, robotic fallback). The audio asset can then be added to an audio track.",
+      "workerCapability": "plugin.director-ai.synthesize-speech",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId":   {"type": "string", "format": "uuid"},
+          "accessToken": {"type": "string"},
+          "text":        {"type": "string", "description": "Text to speak."},
+          "voice":       {"type": "string", "description": "TTS voice. polza/ElevenLabs: 'Rachel'. silero (v4_ru): aidar/baya/kseniya/xenia/eugene.", "default": "Rachel"},
+          "provider":    {"type": "string", "enum": ["polza", "openai", "silero", "espeak"], "description": "polza/openai = neural API; silero = free offline neural (best Russian); espeak = free offline robotic fallback.", "default": "polza"},
+          "lang":        {"type": "string", "description": "Language for espeak (e.g. 'ru').", "default": "ru"},
+          "name":        {"type": "string", "description": "Asset name.", "default": "Закадровый голос"}
+        },
+        "required": ["projectId", "accessToken", "text"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "assetId":         {"type": "string", "format": "uuid", "description": "Registered audio (mp3) asset."},
+          "durationSeconds": {"type": "number"},
+          "provider":        {"type": "string"},
+          "voice":           {"type": "string"},
+          "assetName":       {"type": "string"}
+        }
+      }
+    }
+  ]
+}

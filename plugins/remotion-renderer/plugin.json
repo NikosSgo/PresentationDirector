@@ -1,0 +1,40 @@
+{
+  "pluginKey": "remotion-renderer",
+  "name": "Remotion Renderer",
+  "version": "1.0.0",
+  "description": "AI-generated motion graphics: natural language prompt → GPT writes Remotion React component → renders VP8/RGBA WebM overlay.",
+  "endpointUrl": "http://remotion-renderer:3001",
+  "operations": [
+    {
+      "type": "generate-motion-graphic",
+      "version": 1,
+      "intent": "ai-generation",
+      "description": "Generate animated motion graphic from a natural language prompt. GPT writes Remotion component code, Node.js renders it. Returns patchId + source code.",
+      "workerCapability": "plugin.remotion-renderer.generate-motion-graphic",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId":       { "type": "string", "format": "uuid" },
+          "accessToken":     { "type": "string" },
+          "prompt":          { "type": "string", "description": "Natural language animation description" },
+          "startSeconds":    { "type": "number", "description": "When to show overlay in video" },
+          "durationSeconds": { "type": "number", "default": 5.0 },
+          "fps":             { "type": "integer", "default": 30 },
+          "width":           { "type": "integer", "default": 1920 },
+          "height":          { "type": "integer", "default": 1080 }
+        },
+        "required": ["projectId", "accessToken", "prompt", "startSeconds"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "patchId":        { "type": "string", "format": "uuid", "description": "add-motion-graphic patch, apply to put overlay on timeline" },
+          "componentCode":  { "type": "string", "description": "Generated Remotion TypeScript source — show to user" },
+          "compositionId":  { "type": "string" },
+          "durationSeconds":{ "type": "number" },
+          "clarification":  { "type": "string", "description": "Set instead of patchId when prompt is too ambiguous to render" }
+        }
+      }
+    }
+  ]
+}

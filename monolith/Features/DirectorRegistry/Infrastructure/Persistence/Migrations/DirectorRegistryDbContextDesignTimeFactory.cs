@@ -1,0 +1,48 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
+
+namespace LooselyCoupledMonolith.Features.DirectorRegistry.Infrastructure.Persistence.Migrations;
+
+public sealed class DirectorRegistryDbContextDesignTimeFactory : IDesignTimeDbContextFactory<DirectorRegistryDbContext>
+{
+    public DirectorRegistryDbContext CreateDbContext(string[] args)
+    {
+        var configuration = new ConfigurationBuilder()
+            .SetBasePath(ResolveProjectDirectory())
+            .AddJsonFile("appsettings.json", optional: false)
+            .AddJsonFile(
+                $"appsettings.{Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Development"}.json",
+                optional: true)
+            .AddEnvironmentVariables()
+            .Build();
+
+        var connectionString = configuration.GetConnectionString("Director");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException("Connection string 'Director' is not configured.");
+        }
+
+        var options = new DbContextOptionsBuilder<DirectorRegistryDbContext>()
+            .UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", "director_registry"))
+            .Options;
+
+        return new DirectorRegistryDbContext(options);
+    }
+
+    private static string ResolveProjectDirectory()
+    {
+        var currentDirectory = Directory.GetCurrentDirectory();
+        if (File.Exists(Path.Combine(currentDirectory, "appsettings.json")))
+        {
+            return currentDirectory;
+        }
+
+        var projectDirectory = Path.Combine(currentDirectory, "LooselyCoupledMonolith");
+        if (File.Exists(Path.Combine(projectDirectory, "appsettings.json")))
+        {
+            return projectDirectory;
+        }
+
+        throw new DirectoryNotFoundException("Could not locate LooselyCoupledMonolith project directory.");
+    }
+}

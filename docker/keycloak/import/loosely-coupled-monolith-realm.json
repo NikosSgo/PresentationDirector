@@ -1,0 +1,233 @@
+{
+  "realm": "loosely-coupled-monolith",
+  "enabled": true,
+  "displayName": "Loosely Coupled Monolith",
+  "registrationAllowed": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "rememberMe": true,
+  "roles": {
+    "realm": [
+      {
+        "name": "app-user",
+        "description": "Default application user"
+      },
+      {
+        "name": "app-admin",
+        "description": "Application administrator"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "loosely-coupled-monolith-web",
+      "name": "Loosely Coupled Monolith Web",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "local-dev-secret",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:5118/signin-oidc",
+        "https://localhost:7111/signin-oidc",
+        "http://localhost:5118/*",
+        "https://localhost:7111/*",
+        "https://director-cut.ru/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5118",
+        "https://localhost:7111",
+        "https://director-cut.ru",
+        "+"
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "profile",
+        "email",
+        "roles"
+      ],
+      "attributes": {
+        "post.logout.redirect.uris": "http://localhost:5118/*##https://localhost:7111/*##https://director-cut.ru/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "user id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "id",
+            "claim.name": "user_id",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "loosely-coupled-monolith-web",
+            "id.token.claim": "true",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "director-spa",
+      "name": "Director SPA",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:4200/*",
+        "http://127.0.0.1:4200/*",
+        "http://localhost:5173/*",
+        "http://127.0.0.1:5173/*",
+        "http://localhost:4173/*",
+        "https://director-cut.ru/*"
+      ],
+      "webOrigins": [
+        "http://localhost:4200",
+        "http://127.0.0.1:4200",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:4173",
+        "https://director-cut.ru"
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "profile",
+        "email",
+        "roles"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:4200/*##http://127.0.0.1:4200/*##http://localhost:5173/*##http://127.0.0.1:5173/*##https://director-cut.ru/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "user id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "id",
+            "claim.name": "user_id",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience-director-spa",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "director-spa",
+            "id.token.claim": "true",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "director-orchestrator",
+      "name": "Director AI Orchestrator (service)",
+      "description": "AI orchestrator service identity for monolith API calls (client_credentials). Override the secret via env in real deployments.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "director-orchestrator-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": [
+        "basic",
+        "profile",
+        "email",
+        "roles"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-director-orchestrator",
+      "enabled": true,
+      "serviceAccountClientId": "director-orchestrator",
+      "realmRoles": [
+        "app-user",
+        "app-admin"
+      ]
+    },
+    {
+      "username": "demo",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "User",
+      "email": "demo@local.dev",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "app-user"
+      ]
+    },
+    {
+      "username": "admin",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Local",
+      "lastName": "Admin",
+      "email": "admin@local.dev",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "admin",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "app-user",
+        "app-admin"
+      ]
+    }
+  ],
+  "loginTheme": "director",
+  "identityProviders": [
+    {
+      "alias": "yandex",
+      "displayName": "Yandex",
+      "enabled": true,
+      "providerId": "yandex",
+      "storeToken": false,
+      "config": {
+        "clientId": "__YANDEX_CLIENT_ID__",
+        "clientSecret": "__YANDEX_CLIENT_SECRET__",
+        "clientAuthMethod": "client_secret_post",
+        "syncMode": "IMPORT",
+        "storeToken": "false",
+        "defaultScopes": "login:email login:info"
+      }
+    }
+  ]
+}

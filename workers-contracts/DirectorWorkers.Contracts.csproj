@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>DirectorWorkers.Contracts</RootNamespace>
+  </PropertyGroup>
+
+  <!-- Shared OpenTelemetry tracing used by both the monolith and the workers.
+       Wolverine emits its own spans and propagates W3C trace context across RabbitMQ,
+       so adding these to both services yields one end-to-end trace per execution. -->
+  <ItemGroup>
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.10.0" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.10.0" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.10.0" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,683 @@
+/* ── Director Engine — Keycloak Login Theme (shadcn/ui-inspired card) ──
+
+   Light/dark parity with the Vue frontend (frontend-vue/src/style.css).
+   Tokens default to the DARK palette; the `@media (prefers-color-scheme: light)`
+   block below swaps them to the LIGHT palette. Keycloak runs on a separate
+   origin from the SPA, so it can't read the app's `director-theme` localStorage
+   choice — instead we follow the OS preference, which mirrors the app's "auto"
+   mode. Every theme-dependent value is a var() so a single block flips it.       */
+
+:root {
+  color-scheme: dark;
+
+  --page-bg: #080c10;
+  --page-bg-accent: #0e141a;
+  --surface-card: #111821;
+  --surface-card-foreground: #eef4f6;
+  --surface-border: rgba(178, 204, 220, 0.08);
+  --surface-border-strong: rgba(184, 215, 230, 0.24);
+  --text-strong: #eef4f6;
+  --text-soft: #b0bec7;
+  --text-muted: #758590;
+  --accent: #37d6cb;
+  --accent-hover: #2fc0b6;
+  --accent-active: #29aca3;
+  --on-accent: #080c10;
+  --danger: #ef6f73;
+  --input-bg: rgba(0, 0, 0, 0.15);
+  --input-border: rgba(178, 204, 220, 0.10);
+  --focus-ring: rgba(55, 214, 203, 0.15);
+
+  /* Theme-aware elevation overlays (replace hardcoded white/black tints). */
+  --raise: rgba(255, 255, 255, 0.06);
+  --raise-strong: rgba(255, 255, 255, 0.12);
+
+  --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.15), 0 1px 2px rgba(0, 0, 0, 0.1);
+
+  /* Page background composition (grid + radial brand tints + base gradient). */
+  --grid-line: rgba(255, 255, 255, 0.018);
+  --grid-line-2: rgba(255, 255, 255, 0.014);
+  --tint-1: rgba(55, 214, 203, 0.11);
+  --tint-2: rgba(91, 125, 148, 0.12);
+}
+
+/* ── Light palette — follows OS preference (matches app "auto" mode) ── */
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+
+    --page-bg: #eef1f4;
+    --page-bg-accent: #f7f9fb;
+    --surface-card: #ffffff;
+    --surface-card-foreground: #0f1720;
+    --surface-border: rgba(15, 23, 32, 0.12);
+    --surface-border-strong: rgba(15, 23, 32, 0.22);
+    --text-strong: #0f1720;
+    --text-soft: #3c4a55;
+    --text-muted: #69767f;
+    --accent: #0d9488;
+    --accent-hover: #0f766e;
+    --accent-active: #0b6b62;
+    --on-accent: #ffffff;
+    --danger: #d8413f;
+    --input-bg: rgba(15, 23, 32, 0.04);
+    --input-border: rgba(15, 23, 32, 0.12);
+    --focus-ring: rgba(13, 148, 136, 0.18);
+
+    --raise: rgba(15, 23, 32, 0.04);
+    --raise-strong: rgba(15, 23, 32, 0.08);
+
+    --card-shadow: 0 1px 3px rgba(15, 23, 32, 0.1), 0 1px 2px rgba(15, 23, 32, 0.06);
+
+    --grid-line: rgba(15, 23, 32, 0.045);
+    --grid-line-2: rgba(15, 23, 32, 0.035);
+    --tint-1: rgba(13, 148, 136, 0.07);
+    --tint-2: rgba(91, 125, 148, 0.08);
+  }
+}
+
+/* ── Base ── */
+
+body {
+  margin: 0;
+  font-family: 'IBM Plex Sans', 'Geist', 'Aptos', 'Segoe UI Variable', 'Segoe UI', sans-serif;
+  color: var(--text-strong);
+  background:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line-2) 1px, transparent 1px),
+    radial-gradient(circle at 18% 0%, var(--tint-1), transparent 27%),
+    radial-gradient(circle at 88% 0%, var(--tint-2), transparent 28%),
+    linear-gradient(180deg, var(--page-bg-accent), var(--page-bg) 72%);
+  background-size: 44px 44px, 44px 44px, auto, auto, auto;
+  min-height: 100vh;
+}
+
+.login-pf-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px;
+}
+
+#kc-container {
+  width: 100%;
+  max-width: 420px;
+}
+
+/* ── Brand ── */
+
+#kc-header {
+  text-align: center;
+  margin-bottom: 32px;
+}
+
+#kc-header-wrapper, .pf-v5-c-brand {
+  font-size: 0;
+}
+
+#kc-header-wrapper::before, .pf-v5-c-brand::before {
+  content: '';
+  display: block;
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(55, 214, 203, 0.18);
+  background: rgba(55, 214, 203, 0.05);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%2337d6cb' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolygon points='23 7 16 12 23 17 23 7'/%3E%3Crect x='1' y='5' width='15' height='14' rx='2' ry='2'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+#kc-header-wrapper::after, .pf-v5-c-brand::after {
+  display: block;
+  content: 'Director Engine';
+  font-size: 0.70rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+/* ── Card title: now visible, styled like shadcn CardTitle ── */
+
+.pf-v5-c-title.pf-m-3xl {
+  display: block !important;
+  margin: 0 !important;
+  font-size: 1.25rem !important;
+  font-weight: 600 !important;
+  line-height: 1.4 !important;
+  color: var(--text-strong) !important;
+  font-family: inherit !important;
+}
+
+/* ── Card (shadcn-inspired) ── */
+
+.pf-v5-c-login__main {
+  background: var(--surface-card) !important;
+  border: 1px solid var(--surface-border) !important;
+  border-radius: 14px !important;
+  box-shadow: var(--card-shadow) !important;
+}
+
+.pf-v5-c-login__main-header {
+  padding: 24px 28px 0 !important;
+}
+
+.pf-v5-c-login__main-body {
+  padding: 20px 28px 28px !important;
+}
+
+/* ── Form groups (vertical spacing) ── */
+
+.pf-v5-c-form__group {
+  margin-bottom: 18px;
+}
+
+/* ── Labels ── */
+
+.pf-v5-c-form__label {
+  display: block !important;
+  font-size: 0.75rem !important;
+  font-weight: 600 !important;
+  color: var(--text-muted) !important;
+  letter-spacing: 0.04em !important;
+  margin-bottom: 6px !important;
+}
+
+.pf-v5-c-form__label-text {
+  color: inherit !important;
+}
+
+.pf-v5-c-form__group-label {
+  padding-bottom: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+/* ── Inputs (shadcn-inspired: clean, minimal) ── */
+
+.pf-v5-c-form-control {
+  background: var(--input-bg) !important;
+  border: 1px solid var(--input-border) !important;
+  border-radius: 10px !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+  --pf-v5-c-form-control--BorderBottomColor: transparent !important;
+  --pf-v5-c-form-control--BorderBottomWidth: 0 !important;
+  --pf-v5-c-form-control--after--BorderBottomWidth: 0 !important;
+  --pf-v5-c-form-control--after--BorderBottomColor: transparent !important;
+  --pf-v5-c-form-control--m-success--after--BorderBottomColor: transparent !important;
+  --pf-v5-c-form-control--m-warning--after--BorderBottomColor: transparent !important;
+  --pf-v5-c-form-control--m-error--after--BorderBottomColor: transparent !important;
+  box-shadow: none !important;
+  overflow: hidden !important;
+}
+
+/* kill PFv5 bottom underline and all pseudo-element borders */
+.pf-v5-c-form-control::after,
+.pf-v5-c-form-control::before {
+  display: none !important;
+  content: none !important;
+  border: none !important;
+  height: 0 !important;
+  width: 0 !important;
+}
+
+.pf-v5-c-form-control input {
+  color: var(--text-strong) !important;
+  font-size: 0.9rem !important;
+  font-family: inherit !important;
+  padding: 10px 14px !important;
+  background: transparent !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.pf-v5-c-form-control input::placeholder {
+  color: var(--text-muted) !important;
+  opacity: 0.6 !important;
+  font-weight: 400 !important;
+}
+
+.pf-v5-c-form-control:focus-within {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px var(--focus-ring) !important;
+}
+
+/* ── Password: overlay toggle inside input ── */
+
+.pf-v5-c-input-group {
+  position: relative !important;
+  display: flex !important;
+}
+
+.pf-v5-c-input-group .pf-v5-c-form-control {
+  border-radius: 10px !important;
+  border-right: 1px solid var(--input-border) !important;
+  padding-right: 48px !important;
+}
+
+.pf-v5-c-input-group__item.pf-m-fill {
+  width: 100% !important;
+}
+
+.pf-v5-c-input-group__item:last-child {
+  position: absolute !important;
+  right: 6px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  z-index: 2 !important;
+  line-height: 0 !important;
+}
+
+.pf-v5-c-button.pf-m-control {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 7px !important;
+  color: var(--text-muted) !important;
+  width: 34px !important;
+  height: 34px !important;
+  padding: 0 !important;
+  cursor: pointer !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: background 0.2s ease, color 0.2s ease !important;
+}
+
+.pf-v5-c-button.pf-m-control:hover {
+  background: var(--raise) !important;
+  color: var(--text-soft) !important;
+}
+
+.pf-v5-c-button.pf-m-control:active {
+  background: var(--raise-strong) !important;
+}
+
+.pf-v5-c-button.pf-m-control i {
+  display: none !important;
+}
+
+.pf-v5-c-button.pf-m-control::before {
+  content: '' !important;
+  display: block !important;
+  width: 20px !important;
+  height: 20px !important;
+  background: no-repeat center/contain;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23758590' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E") !important;
+  transition: opacity 0.2s ease !important;
+  opacity: 0.65 !important;
+}
+
+.pf-v5-c-button.pf-m-control:hover::before {
+  opacity: 1 !important;
+}
+
+/* password visible → crossed-out eye */
+.pf-v5-c-input-group:has(input[type="text"]) .pf-v5-c-button.pf-m-control::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23758590' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94'/%3E%3Cpath d='M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19'/%3E%3Cline x1='1' y1='1' x2='23' y2='23'/%3E%3C/svg%3E") !important;
+}
+
+/* ── Primary buttons (Sign In / Submit etc.) ── */
+
+.pf-v5-c-form__actions {
+  margin-top: 24px !important;
+  gap: 10px !important;
+}
+
+/* reset PF utility padding on form actions (e.g. forgot password) */
+.pf-v5-c-form__actions.pf-v5-u-pt-xs {
+  padding-top: 0 !important;
+}
+
+.pf-v5-c-login__main-body .pf-v5-c-button.pf-m-primary {
+  width: 100% !important;
+  min-height: 44px !important;
+  background: var(--accent) !important;
+  color: var(--on-accent) !important;
+  border: none !important;
+  border-radius: 10px !important;
+  font-weight: 700 !important;
+  font-family: inherit !important;
+  font-size: 0.95rem !important;
+  letter-spacing: 0.03em !important;
+  cursor: pointer !important;
+  transition: background 0.2s ease, box-shadow 0.2s ease !important;
+  box-shadow: none !important;
+}
+
+.pf-v5-c-login__main-body .pf-v5-c-button.pf-m-primary:hover {
+  background: var(--accent-hover) !important;
+  box-shadow: 0 0 0 3px var(--focus-ring) !important;
+}
+
+.pf-v5-c-login__main-body .pf-v5-c-button.pf-m-primary:active {
+  background: var(--accent-active) !important;
+}
+
+/* ── Secondary buttons (Back to Login etc.) ── */
+
+.pf-v5-c-login__main-body .pf-v5-c-button.pf-m-secondary {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-height: 44px !important;
+  padding: 0 24px !important;
+  background: transparent !important;
+  border: 1px solid var(--input-border) !important;
+  border-radius: 10px !important;
+  color: var(--text-soft) !important;
+  font-family: inherit !important;
+  font-size: 0.9rem !important;
+  font-weight: 500 !important;
+  text-decoration: none !important;
+  transition: background 0.2s ease, border-color 0.2s ease !important;
+  --pf-v5-c-button--PaddingLeft: 0 !important;
+  --pf-v5-c-button--PaddingRight: 0 !important;
+  --pf-v5-c-button--PaddingTop: 0 !important;
+  --pf-v5-c-button--PaddingBottom: 0 !important;
+}
+
+.pf-v5-c-login__main-body .pf-v5-c-button.pf-m-secondary:hover {
+  background: var(--raise) !important;
+  border-color: var(--surface-border-strong) !important;
+}
+
+/* ── Remember me & Forgot password ── */
+
+.pf-v5-c-form__helper-text {
+  margin-top: 14px !important;
+}
+
+.pf-v5-c-helper-text.pf-v5-u-display-flex {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+}
+
+.pf-v5-c-check {
+  display: inline-flex !important;
+  align-items: center !important;
+  margin: 0 !important;
+}
+
+label.pf-v5-c-check {
+  position: relative !important;
+  cursor: pointer !important;
+  user-select: none !important;
+}
+
+.pf-v5-c-check__input {
+  position: absolute !important;
+  opacity: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+  pointer-events: none !important;
+  margin: 0 !important;
+  left: 0 !important;
+  top: 0 !important;
+}
+
+.pf-v5-c-check__label {
+  position: relative !important;
+  padding-left: 28px !important;
+  font-size: 0.85rem !important;
+  font-weight: 400 !important;
+  color: var(--text-soft) !important;
+  line-height: 1.3 !important;
+  display: inline-block !important;
+}
+
+.pf-v5-c-check__label::after {
+  content: '' !important;
+  position: absolute !important;
+  left: 0 !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  width: 18px !important;
+  height: 18px !important;
+  border: 1.5px solid var(--input-border) !important;
+  border-radius: 5px !important;
+  background: var(--input-bg) !important;
+  box-sizing: border-box !important;
+  transition: background 0.15s ease, border-color 0.15s ease !important;
+  pointer-events: none !important;
+}
+
+.pf-v5-c-check__input:checked + .pf-v5-c-check__label::after {
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23080c10'%3E%3Cpath d='M13.78 4.22a.75.75 0 010 1.06l-7.25 7.25a.75.75 0 01-1.06 0L2.22 9.28a.75.75 0 011.06-1.06L6 10.94l6.72-6.72a.75.75 0 011.06 0z'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: center !important;
+  background-size: 12px !important;
+}
+
+.pf-v5-c-check__input:focus-visible + .pf-v5-c-check__label::after {
+  outline: none !important;
+  box-shadow: 0 0 0 3px var(--focus-ring) !important;
+}
+
+.pf-v5-c-helper-text__item-text a {
+  color: var(--accent) !important;
+  font-size: 0.85rem !important;
+  text-decoration: none !important;
+  font-weight: 500 !important;
+  transition: opacity 0.2s ease !important;
+}
+
+.pf-v5-c-helper-text__item-text a:hover {
+  opacity: 0.75 !important;
+  text-decoration: underline !important;
+}
+
+/* reset PF main-body padding on social providers UL */
+#kc-social-providers ul.pf-v5-c-login__main-body {
+  padding: 0 !important;
+}
+
+/* ── Social providers divider ── */
+
+#kc-social-providers {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--surface-border);
+  position: relative;
+}
+
+#kc-social-providers::before {
+  content: 'or continue with';
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--surface-card);
+  padding: 0 12px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+#kc-social-providers h2 {
+  display: none;
+}
+
+#kc-social-providers ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+#kc-social-providers ul li {
+  padding: 0 !important;
+  margin-bottom: 8px !important;
+}
+
+#kc-social-providers ul li:last-child {
+  margin-bottom: 0 !important;
+}
+
+#kc-login.pf-v5-c-button.pf-m-primary:active {
+  background: var(--accent-active) !important;
+}
+
+/* ── Social provider buttons ── */
+
+#kc-social-providers ul a {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  min-height: 44px !important;
+  padding: 0 20px !important;
+  background: var(--raise) !important;
+  border: 1px solid var(--input-border) !important;
+  border-radius: 10px !important;
+  color: var(--text-soft) !important;
+  text-decoration: none !important;
+  font-size: 0.9rem !important;
+  font-weight: 500 !important;
+  box-sizing: border-box !important;
+  transition: background 0.2s ease, border-color 0.2s ease !important;
+}
+
+#kc-social-providers ul a:hover {
+  background: var(--raise-strong) !important;
+  border-color: var(--surface-border-strong) !important;
+}
+
+#kc-social-providers ul a.pf-v5-c-button,
+#social-yandex {
+  --pf-v5-c-button--m-secondary--BackgroundColor: transparent !important;
+  --pf-v5-c-button--m-secondary--BorderColor: transparent !important;
+  --pf-v5-c-button--m-secondary--Color: inherit !important;
+  --pf-v5-c-button--PaddingLeft: 0 !important;
+  --pf-v5-c-button--PaddingRight: 0 !important;
+  --pf-v5-c-button--PaddingTop: 0 !important;
+  --pf-v5-c-button--PaddingBottom: 0 !important;
+  justify-content: center !important;
+  padding: 0 20px !important;
+}
+
+#kc-social-providers ul a svg {
+  display: none !important;
+}
+
+#kc-social-providers ul a .pf-v5-u-m-auto {
+  margin: 0 !important;
+}
+
+/* Yandex icon from CDN */
+#social-yandex > svg {
+  display: none !important;
+}
+
+#social-yandex::before {
+  content: '';
+  display: inline-block !important;
+  width: 18px !important;
+  height: 18px !important;
+  min-width: 18px !important;
+  background: no-repeat center/contain;
+  background-image: url("https://cdn.jsdelivr.net/npm/@browser-logos/yandex@1.0.8/yandex_16x16.png") !important;
+}
+
+/* ── Footer text (register, back to login, etc.) ── */
+
+#kc-info-wrapper {
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+#kc-info-wrapper a,
+#backToApplication {
+  color: var(--accent) !important;
+  text-decoration: none !important;
+  font-weight: 500 !important;
+  transition: none !important;
+}
+
+#kc-info-wrapper a:hover,
+#backToApplication:hover {
+  text-decoration: underline !important;
+}
+
+/* reset PF font-size/color utilities in footer */
+#kc-info .pf-v5-u-font-size-sm,
+#kc-info .pf-v5-u-color-200 {
+  font-size: 0.85rem !important;
+  color: var(--text-muted) !important;
+}
+
+#kc-registration {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+#kc-registration span {
+  display: inline !important;
+  white-space: nowrap !important;
+}
+
+#kc-registration a {
+  display: inline !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: none !important;
+  border: none !important;
+  border-radius: 0 !important;
+  min-width: 0 !important;
+  font-weight: 500 !important;
+  font-size: 0.85rem !important;
+  color: var(--accent) !important;
+  text-decoration: none !important;
+  transition: none !important;
+}
+
+#kc-registration a:hover {
+  background: none !important;
+  border: none !important;
+  text-decoration: underline !important;
+}
+
+/* ── Hide extra empty footer at end of card ── */
+
+.pf-v5-c-login__main > .pf-v5-c-login__main-footer:last-child {
+  display: none !important;
+}
+
+/* ── Footer bands ── */
+
+.pf-v5-c-login__main-footer {
+  background: transparent !important;
+  border: none !important;
+  margin-top: 24px !important;
+}
+
+.pf-v5-c-login__main-footer > .pf-v5-c-login__main-footer-band:first-child {
+  display: none !important;
+}
+
+#kc-info.pf-v5-c-login__main-footer-band {
+  display: block !important;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  margin-top: 20px !important;
+}
+
+/* ── Error ── */
+
+.alert-error, .pf-v5-c-alert {
+  background: color-mix(in srgb, var(--danger) 10%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--danger) 22%, transparent) !important;
+  border-radius: 10px !important;
+  padding: 12px 16px !important;
+  margin-bottom: 20px !important;
+  color: var(--danger) !important;
+  font-size: 0.85rem !important;
+}
